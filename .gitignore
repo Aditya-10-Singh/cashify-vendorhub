@@ -1,0 +1,10 @@
+node_modules/
+.next/
+data/
+.env
+.env*.local
+!.env.example
+dist/
+*.tsbuildinfo
+next-env.d.ts
+public/uploads/

@@ -1,0 +1,271 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { MapPin, Navigation, Layers } from "lucide-react";
+
+export interface MapVendorNode {
+  id: string;
+  business_name: string;
+  city: string;
+  cluster_zone: string;
+  latitude: number;
+  longitude: number;
+  eligible_devices: number;
+  total_devices: number;
+  collection_ready?: boolean;
+  approval_status?: string;
+}
+
+export interface MapRouteStop {
+  vendorId: string;
+  vendorName: string;
+  lat: number;
+  lng: number;
+  deviceCount: number;
+  sequenceOrder: number;
+}
+
+interface GeoClusterMapProps {
+  vendors: MapVendorNode[];
+  routeStops?: MapRouteStop[];
+  title?: string;
+  heightClass?: string;
+}
+
+export function GeoClusterMap({
+  vendors,
+  routeStops = [],
+  title = "Geographical Market Intelligence & Cluster Zones",
+  heightClass = "h-80",
+}: GeoClusterMapProps) {
+  const [cityFilter, setCityFilter] = useState<string>("all");
+  const [selected, setSelected] = useState<MapVendorNode | null>(null);
+
+  const cities = useMemo(() => {
+    const set = new Set(vendors.map((v) => v.city).filter(Boolean));
+    return ["all", ...Array.from(set)];
+  }, [vendors]);
+
+  const visibleVendors = useMemo(() => {
+    if (cityFilter === "all") return vendors;
+    return vendors.filter((v) => v.city === cityFilter);
+  }, [vendors, cityFilter]);
+
+  // Project lat/lng onto 800x400 coordinate canvas cleanly
+  const projected = useMemo(() => {
+    const pts = visibleVendors.length > 0 ? visibleVendors : [];
+    const routePts = routeStops;
+    const allLats = [...pts.map((p) => Number(p.latitude)), ...routePts.map((r) => Number(r.lat))];
+    const allLngs = [...pts.map((p) => Number(p.longitude)), ...routePts.map((r) => Number(r.lng))];
+
+    if (allLats.length === 0) {
+      return { nodes: [], stops: [], minLat: 0, maxLat: 1, minLng: 0, maxLng: 1 };
+    }
+
+    const minLat = Math.min(...allLats) - 0.015;
+    const maxLat = Math.max(...allLats) + 0.015;
+    const minLng = Math.min(...allLngs) - 0.015;
+    const maxLng = Math.max(...allLngs) + 0.015;
+
+    const toXY = (lat: number, lng: number) => {
+      const x = 60 + ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * 680;
+      const y = 350 - ((lat - minLat) / Math.max(0.001, maxLat - minLat)) * 300;
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+    };
+
+    return {
+      nodes: pts.map((v) => ({ ...v, ...toXY(Number(v.latitude), Number(v.longitude)) })),
+      stops: routePts.map((s) => ({ ...s, ...toXY(Number(s.lat), Number(s.lng)) })),
+      minLat,
+      maxLat,
+      minLng,
+      maxLng,
+    };
+  }, [visibleVendors, routeStops]);
+
+  const zoneSummary = useMemo(() => {
+    const map = new Map<string, { count: number; eligible: number; ready: number }>();
+    for (const v of visibleVendors) {
+      const cur = map.get(v.cluster_zone) || { count: 0, eligible: 0, ready: 0 };
+      cur.count += 1;
+      cur.eligible += Number(v.eligible_devices || 0);
+      if (v.collection_ready || Number(v.eligible_devices) >= 5) cur.ready += 1;
+      map.set(v.cluster_zone, cur);
+    }
+    return Array.from(map.entries());
+  }, [visibleVendors]);
+
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div className="flex items-center gap-2">
+          <Layers className="h-4 w-4 text-[#0f766e]" aria-hidden="true" />
+          <h3 className="text-sm font-bold text-gray-900">{title}</h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="geo-city-filter" className="text-xs font-medium text-gray-600">
+            Market City:
+          </label>
+          <select
+            id="geo-city-filter"
+            value={cityFilter}
+            onChange={(e) => {
+              setCityFilter(e.target.value);
+              setSelected(null);
+            }}
+            className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-800"
+          >
+            {cities.map((c) => (
+              <option key={c} value={c}>
+                {c === "all" ? "All Cities (Pan-India)" : c}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className={`relative w-full overflow-hidden rounded-xl border border-gray-200 bg-[#f0f7f6] ${heightClass}`}>
+        <svg
+          viewBox="0 0 800 400"
+          className="h-full w-full select-none"
+          role="img"
+          aria-label="Interactive Vendor Cluster Coordinate Map"
+        >
+          <defs>
+            <pattern id="vh-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#d1e7e4" strokeWidth="1" />
+            </pattern>
+          </defs>
+          <rect width="800" height="400" fill="url(#vh-grid)" />
+
+          {/* Route polyline when route stops are provided */}
+          {projected.stops.length > 1 && (
+            <polyline
+              fill="none"
+              stroke="#0f766e"
+              strokeWidth="3"
+              strokeDasharray="6 4"
+              points={projected.stops.map((s) => `${s.x},${s.y}`).join(" ")}
+            />
+          )}
+
+          {/* Vendor nodes */}
+          {projected.nodes.map((node) => {
+            const isReady = node.collection_ready || Number(node.eligible_devices) >= 5;
+            const radius = Math.min(18, Math.max(7, 6 + Number(node.eligible_devices || 0) * 0.9));
+            return (
+              <g
+                key={node.id}
+                className="cursor-pointer"
+                onClick={() => setSelected(node)}
+              >
+                {isReady && (
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={radius + 6}
+                    fill="#42c8b7"
+                    opacity="0.22"
+                  />
+                )}
+                <circle
+                  cx={node.x}
+                  cy={node.y}
+                  r={radius}
+                  fill={isReady ? "#0f766e" : "#64748b"}
+                  stroke="#ffffff"
+                  strokeWidth="2"
+                />
+                <text
+                  x={node.x}
+                  y={node.y + 3}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fontWeight="700"
+                  fill="#ffffff"
+                >
+                  {node.eligible_devices}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Route stop badges */}
+          {projected.stops.map((stop) => (
+            <g key={`stop-${stop.vendorId}-${stop.sequenceOrder}`}>
+              <circle cx={stop.x} cy={stop.y} r="13" fill="#0f766e" stroke="#fff" strokeWidth="2.5" />
+              <text x={stop.x} y={stop.y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">
+                {stop.sequenceOrder}
+              </text>
+            </g>
+          ))}
+        </svg>
+
+        <div className="absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-white/95 px-3 py-1.5 text-[11px] font-medium text-gray-700 shadow-xs border border-gray-200">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" /> Collection-Ready (≥ threshold)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-full bg-slate-500" /> Building Supply
+          </span>
+          <span className="text-gray-400">·</span>
+          <span>Click pin for coordinates & supply</span>
+        </div>
+
+        {selected && (
+          <div className="absolute top-2.5 right-2.5 max-w-xs rounded-xl border border-teal-200 bg-white p-3 shadow-md">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-gray-900">{selected.business_name}</p>
+                <p className="text-[11px] text-gray-500">{selected.cluster_zone}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="text-xs font-semibold text-gray-400 hover:text-gray-700"
+              >
+                Close
+              </button>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
+              <div className="rounded bg-gray-50 px-2 py-1">
+                <span className="text-gray-500">Eligible:</span>{" "}
+                <strong className="text-teal-700">{selected.eligible_devices}</strong>
+              </div>
+              <div className="rounded bg-gray-50 px-2 py-1">
+                <span className="text-gray-500">Total:</span>{" "}
+                <strong>{selected.total_devices}</strong>
+              </div>
+            </div>
+            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-gray-500">
+              <MapPin className="h-3 w-3 text-[#0f766e]" aria-hidden="true" />
+              {Number(selected.latitude).toFixed(4)}, {Number(selected.longitude).toFixed(4)}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {zoneSummary.length > 0 && (
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          {zoneSummary.map(([zone, stats]) => (
+            <div key={zone} className="rounded-xl border border-gray-100 bg-gray-50 px-3 py-2">
+              <p className="truncate text-xs font-semibold text-gray-800">{zone}</p>
+              <p className="mt-0.5 text-[11px] text-gray-500">
+                {stats.count} vendors · <strong className="text-[#0f766e]">{stats.eligible}</strong> eligible · {stats.ready} ready
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {routeStops.length > 0 && (
+        <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#ecfdf9] px-3 py-2 text-xs text-[#0f766e]">
+          <Navigation className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Showing heuristic route sequence across <strong>{routeStops.length}</strong> vendor stop(s).
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
