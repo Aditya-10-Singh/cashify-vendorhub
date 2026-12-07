@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     const res = await query(
       `SELECT b.*,
               c.name AS category_name, c.slug AS category_slug, c.logistics_type,
-              a.employee_code AS agent_code,
+              a.employee_code AS agent_code, a.base_lat AS agent_base_lat, a.base_lng AS agent_base_lng,
               au.full_name AS agent_name,
               au.phone AS agent_phone,
               ca.status AS assignment_status,
@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
        LEFT JOIN batch_items bi ON bi.batch_id = b.id
        LEFT JOIN vendor_business_details vbd ON vbd.vendor_id = bi.vendor_id
        WHERE ${conditions.join(" AND ")}
-       GROUP BY b.id, c.name, c.slug, c.logistics_type, a.employee_code, au.full_name, au.phone,
+      GROUP BY b.id, c.name, c.slug, c.logistics_type, a.employee_code, a.base_lat, a.base_lng, au.full_name, au.phone,
                 ca.status, ca.estimated_distance_km, ca.estimated_duration_min, ca.pickup_cost_estimate, ca.route_sequence
        ORDER BY b.created_at DESC`,
       params

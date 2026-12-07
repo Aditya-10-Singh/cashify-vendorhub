@@ -5,6 +5,7 @@ import {
   Activity,
   BarChart3,
   Boxes,
+  Database,
   FileSpreadsheet,
   Globe2,
   Layers,
@@ -31,6 +32,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/reports", label: "Analytics & Reports", icon: <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> },
   { href: "/admin/categories", label: "Category Management", icon: <Layers className="h-4 w-4" aria-hidden="true" /> },
   { href: "/admin/settings", label: "Settings", icon: <Settings className="h-4 w-4" aria-hidden="true" /> },
+  { href: "/admin/system", label: "System & Database", icon: <Database className="h-4 w-4" aria-hidden="true" /> },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

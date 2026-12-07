@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, MapPin, Phone, Truck, User } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { GeoClusterMap, type MapRouteStop, type MapVendorNode } from "@/components/ui/GeoClusterMap";
 
 interface BatchTrackRow {
   id: string;
@@ -20,6 +21,18 @@ interface BatchTrackRow {
   agent_code: string | null;
   agent_phone: string | null;
   estimated_distance_km: number | null;
+  collection_lat: number;
+  collection_lng: number;
+  agent_base_lat: number | null;
+  agent_base_lng: number | null;
+  route_sequence: Array<{
+    vendorId: string;
+    vendorName: string;
+    lat: number;
+    lng: number;
+    deviceCount: number;
+    sequenceOrder: number;
+  }> | null;
 }
 
 const TIMELINE_STEPS = [
@@ -55,6 +68,35 @@ export default function VendorTrackingPage() {
     return <div className="h-64 rounded-2xl bg-gray-200/70 animate-pulse" />;
   }
 
+  const activePickup = batches.find((batch) =>
+    ["assigned", "accepted", "en_route", "arrived", "verification_in_progress"].includes(batch.status) &&
+    (batch.route_sequence?.length || batch.collection_lat != null)
+  );
+  const riderStatus = activePickup?.status === "arrived" || activePickup?.status === "verification_in_progress"
+    ? "arrived"
+    : activePickup?.status === "en_route"
+      ? "en_route"
+      : "assigned";
+  const routeStops: MapRouteStop[] = (activePickup?.route_sequence || []).map((stop) => ({
+    vendorId: stop.vendorId,
+    vendorName: stop.vendorName,
+    lat: Number(stop.lat),
+    lng: Number(stop.lng),
+    deviceCount: Number(stop.deviceCount),
+    sequenceOrder: Number(stop.sequenceOrder),
+  }));
+  const routeVendors: MapVendorNode[] = (activePickup?.route_sequence || []).map((stop) => ({
+    id: `${activePickup?.id}-${stop.vendorId}`,
+    business_name: stop.vendorName,
+    city: activePickup?.cluster_zone.split(" ")[0] || "Market",
+    cluster_zone: activePickup?.cluster_zone || "Assigned Route",
+    latitude: Number(stop.lat),
+    longitude: Number(stop.lng),
+    eligible_devices: Number(stop.deviceCount),
+    total_devices: Number(stop.deviceCount),
+    collection_ready: true,
+  }));
+
   return (
     <div className="space-y-5">
       <div>
@@ -70,6 +112,19 @@ export default function VendorTrackingPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          {activePickup && routeStops.length > 0 && (
+            <GeoClusterMap
+              vendors={routeVendors}
+              routeStops={routeStops}
+              routeOrigin={activePickup.agent_base_lat != null && activePickup.agent_base_lng != null
+                ? { lat: Number(activePickup.agent_base_lat), lng: Number(activePickup.agent_base_lng), name: "Agent base" }
+                : undefined}
+              riderMoving={riderStatus === "en_route"}
+              riderStatus={riderStatus}
+              title="Your Pickup Rider"
+              heightClass="h-[420px]"
+            />
+          )}
           {batches.map((b) => {
             const curStep = getStepIndex(b.status);
             return (

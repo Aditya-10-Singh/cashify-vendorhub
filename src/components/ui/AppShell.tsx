@@ -12,7 +12,11 @@ import {
   X,
   CheckCheck,
   ChevronRight,
+  Monitor,
+  Smartphone,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { useToast } from "@/components/ui/ToastProvider";
 
 export interface NavItem {
   href: string;
@@ -40,13 +44,28 @@ interface AppShellProps {
 export function AppShell({ role, portalTitle, navItems, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { showToast } = useToast();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [userName, setUserName] = useState("Demo User");
   const [userEmail, setUserEmail] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [markingRead, setMarkingRead] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [agentView, setAgentView] = useState<"web" | "mobile">("web");
+  const isAgentMobile = role === "agent" && agentView === "mobile";
+
+  useEffect(() => {
+    const savedAgentView = localStorage.getItem("vendorhub-agent-view");
+    if (savedAgentView === "mobile" || savedAgentView === "web") setAgentView(savedAgentView);
+  }, []);
+
+  function chooseAgentView(view: "web" | "mobile") {
+    setAgentView(view);
+    localStorage.setItem("vendorhub-agent-view", view);
+    setSidebarOpen(false);
+  }
 
   const loadSessionAndNotifications = useCallback(async () => {
     try {
@@ -83,13 +102,31 @@ export function AppShell({ role, portalTitle, navItems, children }: AppShellProp
   }
 
   async function markAllRead() {
-    await fetch("/api/v1/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markAll: true }),
-    });
-    setUnreadCount(0);
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    if (markingRead || unreadCount === 0) return;
+    setMarkingRead(true);
+    try {
+      const response = await fetch("/api/v1/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markAll: true }),
+      });
+
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (!response.ok) {
+        showToast({ type: "error", title: "Could not update notifications", message: "Please try again." });
+        return;
+      }
+
+      setUnreadCount(0);
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    } catch {
+      showToast({ type: "error", title: "Connection lost", message: "Notifications were not updated. Check your connection and try again." });
+    } finally {
+      setMarkingRead(false);
+    }
   }
 
   function handleSearchSubmit(e: React.FormEvent) {
@@ -105,7 +142,7 @@ export function AppShell({ role, portalTitle, navItems, children }: AppShellProp
   }
 
   return (
-    <div className="min-h-dvh flex flex-col lg:flex-row bg-[#f5f7f8]">
+    <div className={`min-h-dvh flex flex-col lg:flex-row bg-[#f5f7f8] ${isAgentMobile ? "agent-mobile-preview" : ""}`}>
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -117,7 +154,7 @@ export function AppShell({ role, portalTitle, navItems, children }: AppShellProp
 
       {/* Navigation Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-68 transform bg-white border-r border-gray-200 transition-transform duration-200 lg:static lg:translate-x-0 flex flex-col ${
+        className={`${isAgentMobile ? "hidden" : "fixed inset-y-0 left-0 z-50 w-68 transform bg-white border-r border-gray-200 transition-transform duration-200 lg:static lg:translate-x-0 flex flex-col"} ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -206,11 +243,11 @@ export function AppShell({ role, portalTitle, navItems, children }: AppShellProp
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Open navigation menu"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 lg:hidden"
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 ${isAgentMobile ? "hidden" : "lg:hidden"}`}
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
-              <search className="hidden sm:block w-72 md:w-88">
+              <search className={`${isAgentMobile ? "hidden" : "hidden sm:block w-72 md:w-88"}`}>
                 <form onSubmit={handleSearchSubmit} className="relative">
                   <Search
                     className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
@@ -229,10 +266,37 @@ export function AppShell({ role, portalTitle, navItems, children }: AppShellProp
             </div>
 
             <div className="flex items-center gap-2.5">
-              <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-[#ecfdf9] px-3 py-1 text-xs font-semibold text-[#0f766e]">
+              <span className={`${isAgentMobile ? "hidden" : "hidden md:inline-flex"} items-center gap-1.5 rounded-full border border-teal-200 bg-[#ecfdf9] px-3 py-1 text-xs font-semibold text-[#0f766e]`}>
                 <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 {role.toUpperCase()} PORTAL
               </span>
+
+              {role === "agent" && (
+                <div role="group" aria-label="Agent display mode" className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => chooseAgentView("mobile")}
+                    aria-pressed={agentView === "mobile"}
+                    aria-label="Preview agent app on mobile"
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold ${agentView === "mobile" ? "bg-[#0f766e] text-white" : "text-gray-600 hover:bg-white"}`}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Mobile</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => chooseAgentView("web")}
+                    aria-pressed={agentView === "web"}
+                    aria-label="View agent app on web"
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold ${agentView === "web" ? "bg-[#0f766e] text-white" : "text-gray-600 hover:bg-white"}`}
+                  >
+                    <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Web</span>
+                  </button>
+                </div>
+              )}
+
+              <ThemeToggle />
 
               <div className="relative">
                 <button
@@ -257,10 +321,11 @@ export function AppShell({ role, portalTitle, navItems, children }: AppShellProp
                       <button
                         type="button"
                         onClick={markAllRead}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f766e] hover:underline"
+                        disabled={markingRead || unreadCount === 0}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f766e] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        Mark all read
+                        {markingRead ? "Updating..." : "Mark all read"}
                       </button>
                     </div>
                     <div className="max-h-72 overflow-y-auto divide-y divide-gray-100">
@@ -294,7 +359,20 @@ export function AppShell({ role, portalTitle, navItems, children }: AppShellProp
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 pb-20 lg:pb-8">{children}</main>
+        <main className={`flex-1 p-4 lg:p-6 pb-20 lg:pb-8 ${isAgentMobile ? "agent-mobile-content" : ""}`}>{children}</main>
+        {isAgentMobile && (
+          <nav aria-label="Agent mobile navigation" className="agent-mobile-nav">
+            {navItems.slice(0, 5).map((item) => {
+              const active = item.href === "/agent" ? pathname === item.href : pathname.startsWith(item.href);
+              return (
+                <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={active ? "agent-mobile-nav-link is-active" : "agent-mobile-nav-link"}>
+                  <span aria-hidden="true">{item.icon}</span>
+                  <span className="agent-mobile-nav-label">{item.label.replace("Assigned Collections", "Assigned").replace("Device Verification", "Verify").replace("Collection History", "History")}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </div>
     </div>
   );

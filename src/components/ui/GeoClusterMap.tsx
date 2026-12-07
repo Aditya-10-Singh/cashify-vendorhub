@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { MapPin, Navigation, Layers } from "lucide-react";
+import { Bike, MapPin, Navigation, Layers } from "lucide-react";
 
 export interface MapVendorNode {
   id: string;
@@ -25,9 +25,18 @@ export interface MapRouteStop {
   sequenceOrder: number;
 }
 
+export interface MapRouteOrigin {
+  lat: number;
+  lng: number;
+  name: string;
+}
+
 interface GeoClusterMapProps {
   vendors: MapVendorNode[];
   routeStops?: MapRouteStop[];
+  routeOrigin?: MapRouteOrigin;
+  riderMoving?: boolean;
+  riderStatus?: "assigned" | "en_route" | "arrived";
   title?: string;
   heightClass?: string;
 }
@@ -35,22 +44,16 @@ interface GeoClusterMapProps {
 export function GeoClusterMap({
   vendors,
   routeStops = [],
+  routeOrigin,
+  riderMoving = true,
+  riderStatus = "en_route",
   title = "Geographical Market Intelligence & Cluster Zones",
   heightClass = "h-80",
 }: GeoClusterMapProps) {
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [selected, setSelected] = useState<MapVendorNode | null>(null);
-  const [mapMode, setMapMode] = useState<"google" | "fallback">(routeStops.length > 0 ? "google" : "fallback");
-  const [agentLocation, setAgentLocation] = useState<{ lat: number; lng: number } | null>(null);
-
-  useEffect(() => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (position) => setAgentLocation({ lat: position.coords.latitude, lng: position.coords.longitude }),
-      () => undefined,
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
-  }, []);
+  const [mapMode, setMapMode] = useState<"google" | "fallback" | "ride">(routeStops.length > 0 ? "ride" : "fallback");
+  const [rideProgress, setRideProgress] = useState(0);
 
   const cities = useMemo(() => {
     const set = new Set(vendors.map((v) => v.city).filter(Boolean));
@@ -66,11 +69,11 @@ export function GeoClusterMap({
   const projected = useMemo(() => {
     const pts = visibleVendors.length > 0 ? visibleVendors : [];
     const routePts = routeStops;
-    const allLats = [...pts.map((p) => Number(p.latitude)), ...routePts.map((r) => Number(r.lat))];
-    const allLngs = [...pts.map((p) => Number(p.longitude)), ...routePts.map((r) => Number(r.lng))];
+    const allLats = [...pts.map((p) => Number(p.latitude)), ...routePts.map((r) => Number(r.lat)), ...(routeOrigin ? [Number(routeOrigin.lat)] : [])];
+    const allLngs = [...pts.map((p) => Number(p.longitude)), ...routePts.map((r) => Number(r.lng)), ...(routeOrigin ? [Number(routeOrigin.lng)] : [])];
 
     if (allLats.length === 0) {
-      return { nodes: [], stops: [], minLat: 0, maxLat: 1, minLng: 0, maxLng: 1 };
+      return { nodes: [], stops: [], origin: null, minLat: 0, maxLat: 1, minLng: 0, maxLng: 1 };
     }
 
     const minLat = Math.min(...allLats) - 0.015;
@@ -87,12 +90,13 @@ export function GeoClusterMap({
     return {
       nodes: pts.map((v) => ({ ...v, ...toXY(Number(v.latitude), Number(v.longitude)) })),
       stops: routePts.map((s) => ({ ...s, ...toXY(Number(s.lat), Number(s.lng)) })),
+      origin: routeOrigin ? { ...routeOrigin, ...toXY(Number(routeOrigin.lat), Number(routeOrigin.lng)) } : null,
       minLat,
       maxLat,
       minLng,
       maxLng,
     };
-  }, [visibleVendors, routeStops]);
+  }, [visibleVendors, routeStops, routeOrigin]);
 
   const zoneSummary = useMemo(() => {
     const map = new Map<string, { count: number; eligible: number; ready: number }>();
@@ -111,6 +115,96 @@ export function GeoClusterMap({
     [routeStops]
   );
 
+  const rideMap = useMemo(() => {
+    const points = [
+      ...(routeOrigin ? [{ lat: Number(routeOrigin.lat), lng: Number(routeOrigin.lng) }] : []),
+      ...sortedStops.map((stop) => ({ lat: Number(stop.lat), lng: Number(stop.lng) })),
+    ];
+    if (points.length === 0) return { tiles: [], stops: [], origin: null, zoom: 13 };
+
+    const baseZoom = 17;
+    const toWorld = (lat: number, lng: number, zoom: number) => {
+      const size = 256 * 2 ** zoom;
+      const safeLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+      const sinLat = Math.sin((safeLat * Math.PI) / 180);
+      return {
+        x: ((lng + 180) / 360) * size,
+        y: (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * size,
+      };
+    };
+    const basePoints = points.map((point) => toWorld(point.lat, point.lng, baseZoom));
+    const minX = Math.min(...basePoints.map((point) => point.x));
+    const maxX = Math.max(...basePoints.map((point) => point.x));
+    const minY = Math.min(...basePoints.map((point) => point.y));
+    const maxY = Math.max(...basePoints.map((point) => point.y));
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    const spanX = Math.max(maxX - minX, 1800);
+    const spanY = Math.max(maxY - minY, 1200);
+    const fitScale = Math.min(700 / spanX, 300 / spanY);
+    const zoom = Math.max(3, Math.min(baseZoom, baseZoom + Math.floor(Math.log2(fitScale))));
+    const zoomScale = 2 ** (zoom - baseZoom);
+    const left = centerX * zoomScale - 400;
+    const top = centerY * zoomScale - 200;
+    const worldTiles = 2 ** zoom;
+    const tiles = [];
+
+    for (let tileY = Math.floor(top / 256); tileY <= Math.floor((top + 400) / 256); tileY++) {
+      if (tileY < 0 || tileY >= worldTiles) continue;
+      for (let tileX = Math.floor(left / 256); tileX <= Math.floor((left + 800) / 256); tileX++) {
+        const wrappedX = ((tileX % worldTiles) + worldTiles) % worldTiles;
+        tiles.push({
+          key: `${zoom}-${tileX}-${tileY}`,
+          left: tileX * 256 - left,
+          top: tileY * 256 - top,
+          src: `https://tile.openstreetmap.org/${zoom}/${wrappedX}/${tileY}.png`,
+        });
+      }
+    }
+
+    const toView = (point: { lat: number; lng: number }) => {
+      const worldPoint = toWorld(point.lat, point.lng, zoom);
+      return { x: worldPoint.x - left, y: worldPoint.y - top };
+    };
+
+    return {
+      tiles,
+      stops: sortedStops.map((stop) => ({ ...stop, ...toView({ lat: Number(stop.lat), lng: Number(stop.lng) }) })),
+      origin: routeOrigin ? { ...routeOrigin, ...toView({ lat: Number(routeOrigin.lat), lng: Number(routeOrigin.lng) }) } : null,
+      zoom,
+    };
+  }, [routeOrigin, sortedStops]);
+
+  const ridePath = useMemo(
+    () => [...(rideMap.origin ? [rideMap.origin] : []), ...rideMap.stops],
+    [rideMap.origin, rideMap.stops]
+  );
+
+  useEffect(() => {
+    if (mapMode !== "ride" || !riderMoving || ridePath.length < 2) {
+      setRideProgress(riderStatus === "arrived" ? 1 : 0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRideProgress((progress) => (progress >= 1 ? 0 : progress + 0.0025));
+    }, 40);
+    return () => window.clearInterval(timer);
+  }, [mapMode, riderMoving, riderStatus, ridePath.length]);
+
+  const riderPosition = useMemo(() => {
+    if (ridePath.length === 0) return null;
+    if (ridePath.length === 1) return ridePath[0];
+    const scaled = rideProgress * (ridePath.length - 1);
+    const index = Math.min(ridePath.length - 2, Math.floor(scaled));
+    const segmentProgress = scaled - index;
+    const start = ridePath[index];
+    const end = ridePath[index + 1];
+    return {
+      x: start.x + (end.x - start.x) * segmentProgress,
+      y: start.y + (end.y - start.y) * segmentProgress,
+    };
+  }, [ridePath, rideProgress]);
+
   const googleCenter = useMemo(() => {
     const points = sortedStops.length > 0
       ? sortedStops
@@ -123,7 +217,7 @@ export function GeoClusterMap({
 
   const googleMapUrl = sortedStops.length > 0
     ? (() => {
-        const origin = agentLocation ? `${agentLocation.lat},${agentLocation.lng}` : `${sortedStops[0].lat},${sortedStops[0].lng}`;
+        const origin = routeOrigin ? `${routeOrigin.lat},${routeOrigin.lng}` : `${sortedStops[0].lat},${sortedStops[0].lng}`;
         const destination = `${sortedStops[sortedStops.length - 1].lat},${sortedStops[sortedStops.length - 1].lng}`;
         const waypoints = sortedStops.slice(1, -1).map((s) => `${s.lat},${s.lng}`).join("|");
         const params = new URLSearchParams({ api: "1", origin, destination, travelmode: "driving" });
@@ -153,6 +247,15 @@ export function GeoClusterMap({
             >
               Google Map
             </button>
+            {routeStops.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMapMode("ride")}
+                className={`rounded-md px-2.5 py-1 text-xs font-bold ${mapMode === "ride" ? "bg-[#0f766e] text-white" : "text-gray-600"}`}
+              >
+                Ride Preview
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMapMode("fallback")}
@@ -215,21 +318,44 @@ export function GeoClusterMap({
               <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#d1e7e4" strokeWidth="1" />
             </pattern>
           </defs>
-          <rect width="800" height="400" fill="url(#vh-grid)" />
+          <rect width="800" height="400" fill={mapMode === "ride" ? "#e5e7eb" : "url(#vh-grid)"} />
+          {mapMode === "ride" && rideMap.tiles.map((tile) => (
+            <image
+              key={tile.key}
+              href={tile.src}
+              x={tile.left}
+              y={tile.top}
+              width="256"
+              height="256"
+              preserveAspectRatio="none"
+            />
+          ))}
 
           {/* Route polyline when route stops are provided */}
-          {projected.stops.length > 1 && (
+          {((mapMode === "ride" && ridePath.length > 1) || projected.stops.length > 1) && (
             <polyline
               fill="none"
               stroke="#0f766e"
-              strokeWidth="3"
-              strokeDasharray="6 4"
-              points={projected.stops.map((s) => `${s.x},${s.y}`).join(" ")}
+              strokeWidth={mapMode === "ride" ? "5" : "3"}
+              strokeDasharray={mapMode === "ride" ? "" : "6 4"}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={(mapMode === "ride" ? ridePath : projected.stops).map((s) => `${s.x},${s.y}`).join(" ")}
             />
           )}
 
+          {mapMode === "ride" && rideMap.origin && (
+            <g>
+              <circle cx={rideMap.origin.x} cy={rideMap.origin.y} r="11" fill="#fff" stroke="#0f766e" strokeWidth="3" />
+              <circle cx={rideMap.origin.x} cy={rideMap.origin.y} r="4" fill="#0f766e" />
+              <text x={rideMap.origin.x + 14} y={rideMap.origin.y + 4} fontSize="11" fontWeight="700" fill="#115e59">
+                Route start
+              </text>
+            </g>
+          )}
+
           {/* Vendor nodes */}
-          {projected.nodes.map((node) => {
+          {mapMode !== "ride" && projected.nodes.map((node) => {
             const isReady = node.collection_ready || Number(node.eligible_devices) >= 5;
             const radius = Math.min(18, Math.max(7, 6 + Number(node.eligible_devices || 0) * 0.9));
             return (
@@ -270,7 +396,7 @@ export function GeoClusterMap({
           })}
 
           {/* Route stop badges */}
-          {projected.stops.map((stop) => (
+          {(mapMode === "ride" ? rideMap.stops : projected.stops).map((stop) => (
             <g key={`stop-${stop.vendorId}-${stop.sequenceOrder}`}>
               <circle cx={stop.x} cy={stop.y} r="13" fill="#0f766e" stroke="#fff" strokeWidth="2.5" />
               <text x={stop.x} y={stop.y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">
@@ -278,19 +404,52 @@ export function GeoClusterMap({
               </text>
             </g>
           ))}
+
+          {mapMode === "ride" && riderPosition && ridePath.length > 1 && (
+            <g transform={`translate(${riderPosition.x} ${riderPosition.y})`}>
+              <circle r="24" fill="#0f766e" opacity="0.13" className="animate-ping" />
+              <circle r="17" fill="#ffffff" stroke="#0f766e" strokeWidth="3" />
+              <Bike x={-12} y={-12} width={24} height={24} color="#0f766e" strokeWidth={2.2} />
+              <text x="0" y="31" textAnchor="middle" fontSize="9" fontWeight="700" fill="#115e59">Rider</text>
+            </g>
+          )}
         </svg>
         )}
 
-        <div className="absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-white/95 px-3 py-1.5 text-[11px] font-medium text-gray-700 shadow-xs border border-gray-200">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" /> Collection-Ready (≥ threshold)
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-full bg-slate-500" /> Building Supply
-          </span>
-          <span className="text-gray-400">·</span>
-          <span>Click pin for coordinates & supply</span>
-        </div>
+        {mapMode === "ride" && routeStops.length > 0 ? (
+          <div className="absolute left-2.5 top-2.5 flex items-center gap-2 rounded-xl border border-teal-200 bg-white/95 px-3 py-2 shadow-md">
+            <span className="relative flex h-3 w-3">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+              <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-600" />
+            </span>
+            <span className="text-xs font-bold text-gray-900">
+              {riderStatus === "arrived" ? "Rider has arrived" : riderStatus === "assigned" ? "Pickup route assigned" : "Rider is on the way"}
+            </span>
+            <span className="hidden border-l border-gray-200 pl-2 text-[10px] text-gray-500 sm:inline">Animated route preview · no live GPS feed</span>
+          </div>
+        ) : (
+          <div className="absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-gray-700 shadow-xs">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" /> Collection-Ready (≥ threshold)
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-500" /> Building Supply
+            </span>
+            <span className="text-gray-400">·</span>
+            <span>Click pin for coordinates & supply</span>
+          </div>
+        )}
+
+        {mapMode === "ride" && (
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+            className="absolute bottom-1 right-1 rounded bg-white/90 px-1.5 py-0.5 text-[9px] text-gray-600 shadow-sm"
+          >
+            © OpenStreetMap contributors
+          </a>
+        )}
 
         {selected && (
           <div className="absolute top-2.5 right-2.5 max-w-xs rounded-xl border border-teal-200 bg-white p-3 shadow-md">
