@@ -118,3 +118,10 @@ export function sanitizeCsvCell(value: unknown): string {
   const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
   return `"${safe.replace(/"/g, '""')}"`;
 }
+
+export function generateVerificationCode(identifier: string): string {
+  const normalized = normalizeIdentifier(identifier || crypto.randomUUID());
+  const digest = crypto.createHash("sha256").update(normalized).digest("hex");
+  const value = Number.parseInt(digest.slice(0, 8), 16) % 1000000;
+  return value.toString().padStart(6, "0");
+}

@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { getEnvConfig, loadLocalEnvOnce } from "@/lib/env";
-import { hashPassword } from "@/lib/security";
+import { hashPassword, generateVerificationCode } from "@/lib/security";
 
 function hashPasswordLocal(password: string) {
   return hashPassword(password);
@@ -75,8 +75,8 @@ export async function seedMinimalDatabase() {
     const model = cat === "cat-smartphones" ? models[i % models.length] : cat === "cat-laptops" ? "XPS 13" : cat === "cat-tablets" ? "iPad Air" : cat === "cat-tvs" ? "Bravia 55" : "Frost-Free 260L";
     const estimated = cat === "cat-smartphones" ? 18000 + (i % 12) * 1200 : cat === "cat-laptops" ? 42000 : cat === "cat-tablets" ? 26000 : cat === "cat-tvs" ? 29000 : 14500;
     const imei = cat === "cat-smartphones" ? `35${String(i).padStart(13,"0")}` : null;
-    await pg.query(`INSERT INTO devices (id,device_code,vendor_id,category_id,brand,model,condition,ownership_declared,invoice_available,estimated_value,status,identifier_masked,identifier_hash,identifier_encrypted,attributes,fraud_risk_level)
-      VALUES ($1,$2,$3,$4,$5,$6,'good',TRUE,TRUE,$7,$8,$9,$10,NULL,$11,'low')`, [`dev-${i}`,`DEV-${String(i).padStart(4,"0")}`,vendorId,cat,brand,model,estimated,status,imei ? `••••••••••${imei.slice(-4)}` : null,imei ? crypto.createHash("sha256").update(imei).digest("hex") : null,JSON.stringify({ imei_1: imei, storage: "128GB", functional_status: "Fully Working" })]);
+    await pg.query(`INSERT INTO devices (id,device_code,vendor_id,category_id,brand,model,condition,ownership_declared,invoice_available,estimated_value,status,identifier_masked,identifier_hash,identifier_encrypted,verification_code,attributes,fraud_risk_level)
+      VALUES ($1,$2,$3,$4,$5,$6,'good',TRUE,TRUE,$7,$8,$9,$10,NULL,$11,$12,'low')`, [`dev-${i}`,`DEV-${String(i).padStart(4,"0")}`,vendorId,cat,brand,model,estimated,status,imei ? `••••••••••${imei.slice(-4)}` : null,imei ? crypto.createHash("sha256").update(imei).digest("hex") : null,imei ? generateVerificationCode(imei) : null,JSON.stringify({ imei_1: imei, storage: "128GB", functional_status: "Fully Working" })]);
   }
 
   await pg.exec(`INSERT INTO system_settings (key,value,description) VALUES

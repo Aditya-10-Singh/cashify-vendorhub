@@ -150,6 +150,7 @@ CREATE TABLE IF NOT EXISTS devices (
       'settled'
     )),
   identifier_masked TEXT,
+  verification_code TEXT,
   identifier_hash TEXT,
   identifier_encrypted TEXT,
   attributes JSONB NOT NULL DEFAULT '{}'::jsonb,

@@ -100,6 +100,7 @@ export async function verifyDeviceInBatch(params: {
   discrepancyNotes?: string;
   rejectionReason?: string;
   inspectionPhotos?: string[];
+  verificationCode?: string;
 }) {
   return withTransaction(async (tx) => {
     const assignRes = await tx.query<{ id: string }>(
@@ -117,8 +118,9 @@ export async function verifyDeviceInBatch(params: {
       condition: string;
       estimated_value: number;
       user_id: string;
+      verification_code: string | null;
     }>(
-      `SELECT d.id, d.device_code, d.vendor_id, d.condition, d.estimated_value, v.user_id
+      `SELECT d.id, d.device_code, d.vendor_id, d.condition, d.estimated_value, v.user_id, d.verification_code
        FROM devices d
        JOIN vendors v ON v.id = d.vendor_id
        WHERE d.id = $1 AND d.batch_id = $2 AND d.deleted_at IS NULL`,
@@ -131,6 +133,10 @@ export async function verifyDeviceInBatch(params: {
 
     if (params.decision === "rejected" && !params.rejectionReason?.trim()) {
       throw new Error("Rejection reason is mandatory when rejecting a device.");
+    }
+
+    if (params.verificationCode && device.verification_code && params.verificationCode !== device.verification_code) {
+      throw Object.assign(new Error("Verification code does not match this device IMEI."), { status: 409 });
     }
 
     const verId = crypto.randomUUID();

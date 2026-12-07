@@ -58,6 +58,7 @@ export default function AddDevicePage() {
     status: string;
     autoBatchCode?: string | null;
     ineligibilityReasons: string[];
+    verificationCode?: string;
   } | null>(null);
 
   const [brand, setBrand] = useState("Apple");
@@ -143,6 +144,7 @@ export default function AddDevicePage() {
         status: data.device.status,
         autoBatchCode: batchCode,
         ineligibilityReasons: data.device.ineligibilityReasons || [],
+        verificationCode: data.device.verificationCode,
       });
 
       showToast({
@@ -247,6 +249,13 @@ export default function AddDevicePage() {
                     <li key={i}>{r}</li>
                   ))}
                 </ul>
+              )}
+              {resultBanner.verificationCode && (
+                <div className="rounded-xl border border-teal-300 bg-white px-4 py-3 text-center">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">Agent Collection Verification Code</p>
+                  <p className="mt-1 font-mono text-3xl font-black tracking-[0.35em] text-gray-950">{resultBanner.verificationCode}</p>
+                  <p className="mt-1 text-[11px] text-gray-500">Share this code only with the assigned Cashify agent during physical verification.</p>
+                </div>
               )}
               <div className="flex gap-2 pt-1">
                 <button

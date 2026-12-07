@@ -23,6 +23,7 @@ interface DeviceRow {
   batch_code: string | null;
   unlocked_by_admin: boolean;
   remarks: string | null;
+  verification_code: string | null;
 }
 
 const LOCKED = new Set([
@@ -201,7 +202,14 @@ export default function VendorInventoryPage() {
               key: "id",
               label: "Masked Identifier",
               render: (d) => (
-                <span className="font-mono text-xs text-gray-600">{d.identifier_masked || "—"}</span>
+                <div>
+                  <span className="font-mono text-xs text-gray-600">{d.identifier_masked || "—"}</span>
+                  {d.verification_code && (
+                    <p className="mt-1 rounded-md bg-teal-50 px-2 py-1 text-center font-mono text-sm font-black tracking-[0.18em] text-[#0f766e]">
+                      {d.verification_code}
+                    </p>
+                  )}
+                </div>
               ),
             },
             {

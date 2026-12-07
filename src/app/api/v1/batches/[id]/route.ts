@@ -53,7 +53,7 @@ export async function GET(
       [key: string]: unknown;
     }>(
       `SELECT bi.*, d.device_code, d.brand, d.model, d.condition, d.estimated_value, d.final_value,
-              d.status AS device_status, d.identifier_masked, d.identifier_encrypted,
+              d.status AS device_status, d.identifier_masked, d.verification_code, d.identifier_encrypted,
               d.attributes, d.ownership_declared, d.invoice_available,
               d.fraud_risk_level, d.fraud_risk_score, d.fraud_notes,
               vbd.business_name, vbd.address, vbd.city, vbd.latitude, vbd.longitude

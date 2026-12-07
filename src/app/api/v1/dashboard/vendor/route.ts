@@ -41,6 +41,7 @@ export async function GET() {
       estimated_inventory_value: number;
       total_collected: number;
       rejected_count: number;
+      available_inventory: number;
     }>(
       `SELECT
         COUNT(*)::int AS total_registered,
@@ -50,7 +51,8 @@ export async function GET() {
         COUNT(*) FILTER (WHERE status IN ('batch_locked','assigned_for_pickup'))::int AS in_active_batches,
         COALESCE(SUM(estimated_value), 0)::int AS estimated_inventory_value,
         COUNT(*) FILTER (WHERE status IN ('collected','settled','accepted'))::int AS total_collected,
-        COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected_count
+        COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected_count,
+        COUNT(*) FILTER (WHERE status IN ('eligible', 'pending_validation', 'under_inspection', 'submitted'))::int AS available_inventory
        FROM devices
        WHERE vendor_id = $1 AND deleted_at IS NULL`,
       [session.vendorId]
@@ -120,6 +122,7 @@ export async function GET() {
         completedSettlement: stl.completed_settlement_amount,
         completedCollections: stl.completed_collections,
         rejectedCount: s.rejected_count,
+        availableInventory: s.available_inventory,
       },
       nextScheduledCollections: nextPickupRes.rows,
       recentActivity: recentActivity.rows,

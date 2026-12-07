@@ -42,6 +42,7 @@ interface VendorDashboardData {
     completedSettlement: number;
     completedCollections: number;
     rejectedCount: number;
+    availableInventory: number;
   };
   nextScheduledCollections: Array<{
     id: string;
@@ -241,6 +242,13 @@ export default function VendorOverviewPage() {
           subtext="Closed bulk pickup visits"
           icon={Truck}
           accent="slate"
+        />
+        <KpiCard
+          label="Available Inventory"
+          value={cards.availableInventory}
+          subtext="Phones remaining at your store; collected units are removed"
+          icon={Boxes}
+          accent="teal"
         />
       </div>
 

@@ -32,6 +32,7 @@ interface BatchItemDetail {
   fraud_notes: string | null;
   business_name: string;
   address: string;
+  verification_code?: string | null;
 }
 
 interface BatchHeader {
@@ -78,6 +79,8 @@ export default function AgentVerifyPage() {
   const [closeNotes, setCloseNotes] = useState("");
   const [rescheduleDate, setRescheduleDate] = useState("");
 
+  const [verificationCode, setVerificationCode] = useState("");
+
   const loadBatchDetails = useCallback(async (targetId: string) => {
     if (!targetId) return;
     const res = await fetch(`/api/v1/batches/${targetId}`, { cache: "no-store" });
@@ -120,6 +123,7 @@ export default function AgentVerifyPage() {
     setDiscrepancyNotes("");
     setRejectionReason("");
     setPhotoFileName("");
+    setVerificationCode("");
   }
 
   async function submitDeviceVerification(e: React.FormEvent) {
@@ -147,6 +151,7 @@ export default function AgentVerifyPage() {
         discrepancyNotes,
         rejectionReason,
         inspectionPhotos: photoFileName ? [`/demo-inspections/${encodeURIComponent(photoFileName)}`] : [],
+        verificationCode: verificationCode || undefined,
       }),
     });
     const data = await res.json();
@@ -362,6 +367,10 @@ export default function AgentVerifyPage() {
                 >
                   {it.item_status === "locked" ? "Inspect & Verify Device" : "Update Verification"}
                 </button>
+
+                <p className="mt-1 font-mono text-sm font-black tracking-[0.25em] text-[#0f766e]">
+                  6-Digit Code: {it.verification_code || "------"}
+                </p>
               </div>
             ))}
           </div>
@@ -538,6 +547,32 @@ export default function AgentVerifyPage() {
               >
                 {savingVerify ? "Saving..." : "Confirm Verification"}
               </button>
+            </div>
+
+            {/* Verification Code Section */}
+            <div className="rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#0f766e]">Transparent 6-Digit IMEI Verification</p>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs text-gray-600">Vendor/agent verification code</p>
+                  <p className="mt-1 font-mono text-3xl font-black tracking-[0.35em] text-gray-950">
+                    {activeItem.verification_code || "------"}
+                  </p>
+                </div>
+              </div>
+              <label htmlFor="verification-code" className="mt-3 block text-xs font-bold text-gray-700">
+                Enter/scan the 6-digit code
+              </label>
+              <input
+                id="verification-code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="000000"
+                className="mt-1 w-full rounded-xl border border-teal-300 px-4 py-3 text-center font-mono text-xl font-bold tracking-[0.35em] text-gray-900"
+              />
             </div>
           </form>
         )}

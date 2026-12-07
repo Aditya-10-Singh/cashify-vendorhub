@@ -74,6 +74,7 @@ export async function GET(req: NextRequest) {
       status: string;
       identifier_masked: string | null;
       identifier_encrypted: string | null;
+      verification_code: string | null;
       attributes: Record<string, unknown>;
       remarks: string | null;
       batch_id: string | null;
@@ -90,8 +91,8 @@ export async function GET(req: NextRequest) {
     }>(
       `SELECT d.id, d.device_code, d.vendor_id, d.category_id, c.name AS category_name, c.slug AS category_slug,
               d.brand, d.model, d.condition, d.ownership_declared, d.invoice_available,
-              d.estimated_value, d.final_value, d.status, d.identifier_masked,
-              d.identifier_encrypted, d.attributes, d.remarks, d.batch_id, bt.batch_code,
+              d.estimated_value, d.final_value, d.status, d.identifier_masked, d.verification_code,
+              d.attributes, d.remarks, d.batch_id, bt.batch_code,
               d.fraud_risk_score, d.fraud_risk_level, d.fraud_notes, d.unlocked_by_admin,
               b.business_name, b.city, v.cluster_zone, d.created_at, d.updated_at
        FROM devices d

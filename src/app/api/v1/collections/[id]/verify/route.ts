@@ -17,6 +17,7 @@ const verifySchema = z.object({
   discrepancyNotes: z.string().max(400).optional(),
   rejectionReason: z.string().max(400).optional(),
   inspectionPhotos: z.array(z.string().max(500000)).max(3).optional(),
+  verificationCode: z.string().trim().regex(/^\d{6}$/).optional(),
 });
 
 export async function POST(

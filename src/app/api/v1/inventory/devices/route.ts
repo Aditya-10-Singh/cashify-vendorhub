@@ -4,7 +4,7 @@ import { z } from "zod";
 import { query, withTransaction } from "@/db/client";
 import { handleApiError, requireRole } from "@/lib/auth";
 import { evaluateDeviceValuationAndEligibility } from "@/lib/pricing";
-import { encryptIdentifier, hashIdentifier, maskIdentifier } from "@/lib/security";
+import { encryptIdentifier, hashIdentifier, maskIdentifier, generateVerificationCode } from "@/lib/security";
 import { recordAuditLog, recordEvent } from "@/lib/events";
 import { evaluateAndAutoBatchVendor } from "@/services/aggregation";
 
@@ -120,6 +120,7 @@ export async function POST(req: NextRequest) {
 
     const deviceId = crypto.randomUUID();
     const deviceCode = `DEV-${Math.floor(20000 + Math.random() * 79999)}`;
+    const verificationCode = generateVerificationCode(rawIdentifier || deviceId);
 
     await withTransaction(async (tx) => {
       await tx.query(
@@ -127,8 +128,8 @@ export async function POST(req: NextRequest) {
           id, device_code, vendor_id, category_id, brand, model, condition,
           ownership_declared, invoice_available, estimated_value, status,
           identifier_masked, identifier_hash, identifier_encrypted,
-          attributes, remarks, fraud_risk_score, fraud_risk_level, fraud_notes
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19)`,
+          attributes, remarks, fraud_risk_score, fraud_risk_level, fraud_notes, verification_code
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20)`,
         [
           deviceId,
           deviceCode,
@@ -149,6 +150,7 @@ export async function POST(req: NextRequest) {
           valuation.fraudRiskScore,
           valuation.fraudRiskLevel,
           valuation.fraudNotes,
+          verificationCode,
         ]
       );
 
@@ -221,6 +223,7 @@ export async function POST(req: NextRequest) {
           fraudRiskLevel: valuation.fraudRiskLevel,
         },
         autoBatch: autoBatchResult,
+        verificationCode, // Return the verification code in the response
       },
       { status: 201 }
     );
