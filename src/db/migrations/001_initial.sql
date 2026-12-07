@@ -396,3 +396,55 @@ CREATE TABLE IF NOT EXISTS system_settings (
   updated_by TEXT REFERENCES users(id),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 19. Vendor Wallets & Rewards
+CREATE TABLE IF NOT EXISTS vendor_wallets (
+  vendor_id TEXT PRIMARY KEY REFERENCES vendors(id) ON DELETE CASCADE,
+  reward_points INTEGER NOT NULL DEFAULT 0,
+  security_deposit NUMERIC(12,2) NOT NULL DEFAULT 0,
+  accrued_interest NUMERIC(12,2) NOT NULL DEFAULT 0,
+  interest_rate NUMERIC(5,2) NOT NULL DEFAULT 6.50,
+  last_interest_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id TEXT PRIMARY KEY,
+  vendor_id TEXT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  transaction_type TEXT NOT NULL CHECK (transaction_type IN ('points_earned','points_redeemed','deposit_added','interest_accrued','deposit_refund')),
+  amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  points INTEGER NOT NULL DEFAULT 0,
+  description TEXT NOT NULL,
+  reference_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS reward_catalog (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  partner_name TEXT NOT NULL,
+  reward_type TEXT NOT NULL,
+  points_required INTEGER NOT NULL,
+  benefit_value NUMERIC(12,2) NOT NULL,
+  terms TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS reward_redemptions (
+  id TEXT PRIMARY KEY,
+  vendor_id TEXT NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+  reward_id TEXT NOT NULL REFERENCES reward_catalog(id),
+  points_used INTEGER NOT NULL,
+  coupon_code TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','used','expired','cancelled')),
+  expires_at TIMESTAMPTZ,
+  redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE vendor_wallets ADD COLUMN IF NOT EXISTS reward_points INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vendor_wallets ADD COLUMN IF NOT EXISTS security_deposit NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE vendor_wallets ADD COLUMN IF NOT EXISTS accrued_interest NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE vendor_wallets ADD COLUMN IF NOT EXISTS interest_rate NUMERIC(5,2) NOT NULL DEFAULT 6.50;
+ALTER TABLE vendor_wallets ADD COLUMN IF NOT EXISTS last_interest_at TIMESTAMPTZ;

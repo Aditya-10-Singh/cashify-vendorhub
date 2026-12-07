@@ -18,7 +18,7 @@ export async function seedMinimalDatabase() {
 
   const migration = fs.readFileSync(path.resolve(process.cwd(), "src/db/migrations/001_initial.sql"), "utf8");
   await pg.exec(migration);
-  await pg.exec(`TRUNCATE TABLE audit_logs, notifications, settlement_items, settlements, verification_records, collection_events, collection_assignments, batch_items, batches, device_images, devices, category_attributes, categories, agents, vendor_business_details, vendors, users, system_settings RESTART IDENTITY CASCADE;`);
+  await pg.exec(`TRUNCATE TABLE reward_redemptions, wallet_transactions, reward_catalog, vendor_wallets, audit_logs, notifications, settlement_items, settlements, verification_records, collection_events, collection_assignments, batch_items, batches, device_images, devices, category_attributes, categories, agents, vendor_business_details, vendors, users, system_settings RESTART IDENTITY CASCADE;`);
 
   const { demoPassword } = getEnvConfig();
   const password = demoPassword || "CashifyDemo#2026";
@@ -91,6 +91,17 @@ export async function seedMinimalDatabase() {
     await pg.query(`INSERT INTO batches (id,batch_code,category_id,cluster_zone,status,total_devices,accepted_devices,rejected_devices,estimated_value,verified_value,collection_address,collection_lat,collection_lng,preferred_slot,assigned_agent_id,creation_mode,scheduled_at,completed_at)
       VALUES ($1,$2,'cat-smartphones',$3,$4,5,$5,$6,$7,$8,'Main Market, Gurugram',28.4595,77.0266,'10:00 AM - 01:00 PM',$9,'automatic',NOW(),$10)`, [`batch-${i}`,`BCH-2026-${String(100+i)}`,hubs[(i-1)%4],status,i <= 10 ? 4 : 0,i <= 10 ? 1 : 0,90000,i <= 10 ? 82000 : 0,agentId,i <= 10 ? new Date().toISOString() : null]);
   }
+
+  for (let i = 1; i <= 20; i++) {
+    const vendorId = `vnd-${i}`;
+    await pg.query(`INSERT INTO vendor_wallets (vendor_id,reward_points,security_deposit,accrued_interest,interest_rate,last_interest_at) VALUES ($1,$2,$3,$4,6.50,NOW())`, [vendorId,i === 1 ? 620 : 120 + i * 10, i === 1 ? 50000 : 25000 + i * 1000, i === 1 ? 812.5 : 320 + i * 12]);
+    await pg.query(`INSERT INTO wallet_transactions (id,vendor_id,transaction_type,amount,points,description,reference_id) VALUES ($1,$2,'deposit_added',$3,0,'Demo security deposit recorded',$4)`, [crypto.randomUUID(),vendorId,i === 1 ? 50000 : 25000 + i * 1000,`DEP-DEMO-${i}`]);
+  }
+
+  await pg.exec(`INSERT INTO reward_catalog (id,name,partner_name,reward_type,points_required,benefit_value,terms,is_active) VALUES
+    ('reward-tally','Tally Prime Software Coupon','Tally Solutions','software_coupon',500,500,'Demo coupon for Tally partner software credit.',TRUE),
+    ('reward-cashify','Cashify Collection Boost','Cashify VendorHub','collection_credit',1000,1000,'Demo credit for future collection-related charges.',TRUE),
+    ('reward-supply','Bulk Supply Cashback Voucher','Cashify Market','cashback_voucher',1500,1500,'Illustrative cashback voucher for high-volume vendors.',TRUE);`);
 
   console.log("[VendorHub] Seeded 20 vendors, 5 agents, 150 devices, 20 batches.");
   await pg.close();

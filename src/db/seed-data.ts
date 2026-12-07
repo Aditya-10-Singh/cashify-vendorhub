@@ -385,6 +385,17 @@ export async function seedDatabase(): Promise<void> {
           ]
         );
 
+        await tx.query(
+          `INSERT INTO vendor_wallets (vendor_id, reward_points, security_deposit, accrued_interest, interest_rate, last_interest_at)
+           VALUES ($1,$2,$3,$4,6.50,NOW())`,
+          [vId, vCounter === 1 ? 620 : 120 + vCounter * 10, vCounter === 1 ? 50000 : 25000 + vCounter * 1000, vCounter === 1 ? 812.5 : 320 + vCounter * 12]
+        );
+        await tx.query(
+          `INSERT INTO wallet_transactions (id,vendor_id,transaction_type,amount,points,description,reference_id)
+           VALUES ($1,$2,'deposit_added',$3,0,'Demo security deposit recorded',$4)`,
+          [crypto.randomUUID(), vId, vCounter === 1 ? 50000 : 25000 + vCounter * 1000, `DEP-DEMO-${vCounter}`]
+        );
+
         vendorRows.push({
           id: vId,
           userId: uId,
@@ -799,12 +810,26 @@ export async function seedDatabase(): Promise<void> {
         ($4, $5, '2 Vendors Awaiting KYC Approval', 'Review pending onboarding requests in Vendor Management.', 'warning', '/admin/vendors')`,
       [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), adminId]
     );
+
+    // Seed wallet reward catalog
+    await tx.query(
+      `INSERT INTO reward_catalog (id,name,partner_name,reward_type,points_required,benefit_value,terms,is_active)
+       VALUES
+        ('reward-tally','Tally Prime Software Coupon','Tally Solutions','software_coupon',500,500,'Demo coupon for Tally partner software credit.',TRUE),
+        ('reward-cashify','Cashify Collection Boost','Cashify VendorHub','collection_credit',1000,1000,'Demo credit for future collection-related charges.',TRUE),
+        ('reward-supply','Bulk Supply Cashback Voucher','Cashify Market','cashback_voucher',1500,1500,'Illustrative cashback voucher for high-volume vendors.',TRUE)
+       ON CONFLICT (id) DO NOTHING`
+    );
   });
 }
 
 export async function resetAndReseedDatabase(): Promise<void> {
   await execRaw(`
     TRUNCATE TABLE
+      reward_redemptions,
+      wallet_transactions,
+      reward_catalog,
+      vendor_wallets,
       audit_logs,
       notifications,
       settlement_items,

@@ -24,6 +24,7 @@ const registerSchema = z.object({
   longitude: z.coerce.number().min(-180).max(180).optional(),
   documentName: z.string().max(150).optional(),
   preferredSlot: z.string().max(60).optional(),
+  securityDeposit: z.coerce.number().min(0).max(1000000).default(0),
 });
 
 const KNOWN_HUBS = [
@@ -137,6 +138,17 @@ export async function POST(req: NextRequest) {
           data.preferredSlot || "10:00 AM - 01:00 PM",
         ]
       );
+
+      await tx.query(
+        "INSERT INTO vendor_wallets (vendor_id,security_deposit,last_interest_at) VALUES ($1,$2,NOW())",
+        [vendorId, data.securityDeposit]
+      );
+      if (data.securityDeposit > 0) {
+        await tx.query(
+          "INSERT INTO wallet_transactions (id,vendor_id,transaction_type,amount,points,description,reference_id) VALUES ($1,$2,'deposit_added',$3,0,$4,$5)",
+          [crypto.randomUUID(), vendorId, data.securityDeposit, "Simulated security deposit at vendor registration", `DEP-${vendorCode}`]
+        );
+      }
 
       await recordEvent(tx, {
         eventType: "VendorRegistered",

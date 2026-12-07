@@ -136,6 +136,19 @@ export async function approveAndProcessSettlement(params: {
       details: { transactionRef: newTxRef, amount: stl.settlement_amount },
     });
 
+    await tx.query("INSERT INTO vendor_wallets (vendor_id) VALUES ($1) ON CONFLICT (vendor_id) DO NOTHING", [stl.vendor_id]);
+    const earnedPoints = Math.floor(Number(stl.settlement_amount) / 200000) * 20;
+    if (earnedPoints > 0) {
+      await tx.query(
+        "UPDATE vendor_wallets SET reward_points=reward_points+$1,updated_at=NOW() WHERE vendor_id=$2",
+        [earnedPoints, stl.vendor_id]
+      );
+      await tx.query(
+        "INSERT INTO wallet_transactions (id,vendor_id,transaction_type,amount,points,description,reference_id) VALUES ($1,$2,'points_earned',$3,$4,$5,$6)",
+        [crypto.randomUUID(), stl.vendor_id, Number(stl.settlement_amount), earnedPoints, `Reward points earned from settlement ${stl.settlement_code}`, stl.settlement_code]
+      );
+    }
+
     return {
       settlementId: params.settlementId,
       status: "completed",

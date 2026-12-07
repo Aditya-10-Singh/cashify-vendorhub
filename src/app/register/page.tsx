@@ -36,6 +36,7 @@ export default function RegisterPage() {
     longitude: "77.0825",
     documentName: "shop-gst-registration.pdf",
     preferredSlot: "10:00 AM - 01:00 PM",
+    securityDeposit: "5000",
   });
 
   function updateField(key: keyof typeof form, value: string) {
@@ -364,11 +365,22 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-teal-200 bg-[#ecfdf9] p-4 flex items-center gap-3 text-xs text-[#0f766e]">
-                  <MapPin className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>
-                    Pinned location: <strong>{form.city}</strong> ({form.latitude}, {form.longitude}). You can adjust coordinates or pick a city hub preset.
-                  </span>
+                <div className="rounded-xl border border-teal-200 bg-[#ecfdf9] p-4 space-y-3">
+                  <div>
+                    <p className="text-sm font-bold text-[#0f766e]">Vendor Security Deposit</p>
+                    <p className="mt-1 text-xs text-gray-600">Deposit funds for a lower-friction selling process. This demo calculates illustrative interest, while no real money moves.</p>
+                  </div>
+                  <label htmlFor="reg-deposit" className="block text-xs font-bold text-gray-700">Deposit Amount (₹)</label>
+                  <input
+                    id="reg-deposit"
+                    type="number"
+                    min="0"
+                    max="1000000"
+                    value={form.securityDeposit}
+                    onChange={(e) => updateField("securityDeposit", e.target.value)}
+                    className="w-full rounded-xl border border-teal-300 bg-white px-3.5 py-2.5 text-base"
+                  />
+                  <p className="text-[11px] text-gray-600">Illustrative interest: 6.5% per annum on the security deposit. Final commercial terms require Admin approval.</p>
                 </div>
 
                 <div>
