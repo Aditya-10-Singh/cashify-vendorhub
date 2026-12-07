@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { MapPin, Navigation, Layers } from "lucide-react";
 
 export interface MapVendorNode {
@@ -40,6 +40,17 @@ export function GeoClusterMap({
 }: GeoClusterMapProps) {
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [selected, setSelected] = useState<MapVendorNode | null>(null);
+  const [mapMode, setMapMode] = useState<"google" | "fallback">(routeStops.length > 0 ? "google" : "fallback");
+  const [agentLocation, setAgentLocation] = useState<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (position) => setAgentLocation({ lat: position.coords.latitude, lng: position.coords.longitude }),
+      () => undefined,
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  }, []);
 
   const cities = useMemo(() => {
     const set = new Set(vendors.map((v) => v.city).filter(Boolean));
@@ -95,6 +106,36 @@ export function GeoClusterMap({
     return Array.from(map.entries());
   }, [visibleVendors]);
 
+  const sortedStops = useMemo(
+    () => [...routeStops].sort((a, b) => a.sequenceOrder - b.sequenceOrder),
+    [routeStops]
+  );
+
+  const googleCenter = useMemo(() => {
+    const points = sortedStops.length > 0
+      ? sortedStops
+      : visibleVendors.map((v) => ({ lat: Number(v.latitude), lng: Number(v.longitude) }));
+    if (points.length === 0) return "28.4595,77.0266";
+    const lat = points.reduce((sum, p) => sum + Number(p.lat), 0) / points.length;
+    const lng = points.reduce((sum, p) => sum + Number(p.lng), 0) / points.length;
+    return `${lat.toFixed(6)},${lng.toFixed(6)}`;
+  }, [sortedStops, visibleVendors]);
+
+  const googleMapUrl = sortedStops.length > 0
+    ? (() => {
+        const origin = agentLocation ? `${agentLocation.lat},${agentLocation.lng}` : `${sortedStops[0].lat},${sortedStops[0].lng}`;
+        const destination = `${sortedStops[sortedStops.length - 1].lat},${sortedStops[sortedStops.length - 1].lng}`;
+        const waypoints = sortedStops.slice(1, -1).map((s) => `${s.lat},${s.lng}`).join("|");
+        const params = new URLSearchParams({ api: "1", origin, destination, travelmode: "driving" });
+        if (waypoints) params.set("waypoints", waypoints);
+        return `https://www.google.com/maps/dir/?${params.toString()}`;
+      })()
+    : `https://www.google.com/maps?q=${encodeURIComponent(googleCenter)}&z=14&hl=en`;
+
+  const googleEmbedUrl = sortedStops.length > 0
+    ? `${googleMapUrl}&output=embed`
+    : `https://www.google.com/maps?q=${encodeURIComponent(googleCenter)}&z=14&output=embed`;
+
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -103,6 +144,24 @@ export function GeoClusterMap({
           <h3 className="text-sm font-bold text-gray-900">{title}</h3>
         </div>
         <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+            <button
+              type="button"
+              onClick={() => setMapMode("google")}
+              className={`rounded-md px-2.5 py-1 text-xs font-bold ${mapMode === "google" ? "bg-[#0f766e] text-white" : "text-gray-600"
+                }`}
+            >
+              Google Map
+            </button>
+            <button
+              type="button"
+              onClick={() => setMapMode("fallback")}
+              className={`rounded-md px-2.5 py-1 text-xs font-bold ${mapMode === "fallback" ? "bg-[#0f766e] text-white" : "text-gray-600"
+                }`}
+            >
+              Coordinates
+            </button>
+          </div>
           <label htmlFor="geo-city-filter" className="text-xs font-medium text-gray-600">
             Market City:
           </label>
@@ -125,6 +184,26 @@ export function GeoClusterMap({
       </div>
 
       <div className={`relative w-full overflow-hidden rounded-xl border border-gray-200 bg-[#f0f7f6] ${heightClass}`}>
+        {mapMode === "google" ? (
+          <div className="relative h-full w-full">
+            <iframe
+              title="Google Maps live pickup route"
+              src={googleEmbedUrl}
+              className="h-full w-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+            />
+            <a
+              href={googleMapUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-lg bg-[#0f766e] px-3 py-2 text-xs font-bold text-white shadow-md"
+            >
+              <Navigation className="h-3.5 w-3.5" /> Open live in Google Maps
+            </a>
+          </div>
+        ) : (
         <svg
           viewBox="0 0 800 400"
           className="h-full w-full select-none"
@@ -200,6 +279,7 @@ export function GeoClusterMap({
             </g>
           ))}
         </svg>
+        )}
 
         <div className="absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-2 rounded-lg bg-white/95 px-3 py-1.5 text-[11px] font-medium text-gray-700 shadow-xs border border-gray-200">
           <span className="inline-flex items-center gap-1">
